@@ -28,7 +28,9 @@ ZL = os.environ.get("AIS_ZL", "356368")          # id zápisného listu 2026/202
 PREDMET = os.environ.get("PREDMET", "TPPIII")
 OD = date.fromisoformat(os.environ.get("OD", "2026-12-10"))
 DO = date.fromisoformat(os.environ.get("DO", "2026-12-22"))
+NEVRACAT_NA = os.environ.get("NEVRACAT_NA", "2026-12-10")  # bez prihlásenia: len termíny PO tomto dni
 DRY_RUN = os.environ.get("DRY_RUN", "1") == "1"
+TEST_NOTIFY = os.environ.get("TEST_NOTIFY", "") == "true"
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()   # voliteľné notifikácie na mobil
 
 # Hlavička, ktorú posiela webová aplikácia AIS pri získavaní tokenu.
@@ -39,12 +41,24 @@ def log(msg):
     print(f"[{datetime.now(TZ):%d.%m. %H:%M:%S}] {msg}", flush=True)
 
 
-def notify(msg):
+def notify(msg, title="AIS termín"):
     log("NOTIFIKÁCIA: " + msg)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(f"- {msg}\n")
+    # E-mail: vytvorí issue v repozitári -> GitHub pošle e-mail (a push v GitHub appke).
+    gh_token, repo = os.environ.get("GITHUB_TOKEN"), os.environ.get("GITHUB_REPOSITORY")
+    if gh_token and repo:
+        try:
+            r = requests.post(f"https://api.github.com/repos/{repo}/issues",
+                              headers={"Authorization": f"Bearer {gh_token}",
+                                       "Accept": "application/vnd.github+json"},
+                              json={"title": f"{title}: {msg[:80]}", "body": msg}, timeout=15)
+            if not r.ok:
+                log(f"Vytvorenie issue zlyhalo: {r.status_code} {r.text[:200]}")
+        except Exception as e:
+            log(f"Vytvorenie issue zlyhalo: {e}")
     if NTFY_TOPIC:
         try:
             requests.post(f"https://ntfy.sh/{NTFY_TOPIC}", data=msg.encode("utf-8"),
@@ -112,6 +126,9 @@ def err_text(r):
 
 def main():
     now = datetime.now(TZ)
+    if TEST_NOTIFY:
+        notify("Toto je skúšobné upozornenie – ak ti prišiel e-mail, upozornenia fungujú.", title="TEST")
+        return
     if now.date() > DO:
         log("Obdobie sledovania skončilo, nič nerobím.")
         return
@@ -132,10 +149,14 @@ def main():
         return
 
     # Kandidáti: voľné, neskoršie ako aktuálny, prihlasovanie ešte otvorené.
-    od_datumu = aktualny["datumEn"] if aktualny else "0000"
+    # Ak nie si prihlásený nikde (napr. si sa sám odhlásil), berieme len termíny
+    # PO dátume NEVRACAT_NA (predvolene 10.12.) a nikdy nie termín, z ktorého
+    # si sa odhlásil – teda ťa nevráti späť.
+    od_datumu = aktualny["datumEn"] if aktualny else NEVRACAT_NA
     kandidati = [t for t in terminy
                  if not t["datumPrihlasenia"] and not t["terminNaplneny"] and t["bude"]
                  and t["datumEn"] > od_datumu
+                 and (aktualny or not t.get("odhlasil"))
                  and parse_sk(t["datumPrihlasDoSk"]) > now]
     if not kandidati:
         log("Žiadny neskorší voľný termín.")
