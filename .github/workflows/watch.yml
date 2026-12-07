@@ -1,0 +1,28 @@
+name: AIS strazca terminu
+
+on:
+  schedule:
+    - cron: "*/7 * * * *"     # každých 7 minút (GitHub to občas o pár minút oneskorí)
+  workflow_dispatch:          # tlačidlo "Run workflow" na ručné spustenie
+
+concurrency:
+  group: ais-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests tzdata
+      - run: python ais_watch.py
+        env:
+          AIS_LOGIN: ${{ secrets.AIS_LOGIN }}
+          AIS_PASSWORD: ${{ secrets.AIS_PASSWORD }}
+          NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          # "1" = iba test (nič nemení), "0" = ostrý režim
+          DRY_RUN: ${{ vars.DRY_RUN || '1' }}
