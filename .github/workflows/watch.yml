@@ -4,6 +4,15 @@ on:
   schedule:
     - cron: "*/7 * * * *"     # každých 7 minút (GitHub to občas o pár minút oneskorí)
   workflow_dispatch:          # tlačidlo "Run workflow" na ručné spustenie
+    inputs:
+      test_notify:
+        description: "Iba poslať skúšobné upozornenie"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write               # upozornenia = nové issue -> e-mail
 
 concurrency:
   group: ais-watch
@@ -24,5 +33,7 @@ jobs:
           AIS_LOGIN: ${{ secrets.AIS_LOGIN }}
           AIS_PASSWORD: ${{ secrets.AIS_PASSWORD }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TEST_NOTIFY: ${{ inputs.test_notify }}
           # "1" = iba test (nič nemení), "0" = ostrý režim
           DRY_RUN: ${{ vars.DRY_RUN || '1' }}
