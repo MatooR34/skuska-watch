@@ -14,6 +14,7 @@ DRY_RUN=1  -> iba vypíše, čo by spravil (nič nemení).
 import os
 import sys
 import json
+import time
 from datetime import datetime, date
 from zoneinfo import ZoneInfo
 
@@ -31,6 +32,8 @@ DO = date.fromisoformat(os.environ.get("DO", "2026-12-22"))
 NEVRACAT_NA = os.environ.get("NEVRACAT_NA", "2026-12-10")  # bez prihlásenia: len termíny PO tomto dni
 DRY_RUN = os.environ.get("DRY_RUN", "1") == "1"
 TEST_NOTIFY = os.environ.get("TEST_NOTIFY", "") == "true"
+LOOP_MIN = float(os.environ.get("LOOP_MIN", "0"))        # ako dlho má jeden beh kontrolovať (0 = len raz)
+INTERVAL_MIN = float(os.environ.get("INTERVAL_MIN", "7"))  # rozostup kontrol v rámci behu
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()   # voliteľné notifikácie na mobil
 
 # Hlavička, ktorú posiela webová aplikácia AIS pri získavaní tokenu.
@@ -125,10 +128,28 @@ def err_text(r):
 
 
 def main():
-    now = datetime.now(TZ)
+    """Jeden beh = niekoľko kontrol: každých INTERVAL_MIN minút počas LOOP_MIN minút."""
     if TEST_NOTIFY:
         notify("Toto je skúšobné upozornenie – ak ti prišiel e-mail, upozornenia fungujú.", title="TEST")
         return
+    start = time.monotonic()
+    kolo = 1
+    while True:
+        log(f"--- kontrola č. {kolo} ---")
+        try:
+            check_once()
+        except SystemExit:
+            raise
+        except Exception as e:  # dočasná chyba siete/AIS – skúsime v ďalšom kole
+            log(f"Chyba pri kontrole: {e}")
+        if time.monotonic() - start + INTERVAL_MIN * 60 > LOOP_MIN * 60:
+            break
+        time.sleep(INTERVAL_MIN * 60)
+        kolo += 1
+
+
+def check_once():
+    now = datetime.now(TZ)
     if now.date() > DO:
         log("Obdobie sledovania skončilo, nič nerobím.")
         return
