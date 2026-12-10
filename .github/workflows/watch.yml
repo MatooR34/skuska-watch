@@ -21,7 +21,7 @@ concurrency:
 jobs:
   watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -35,8 +35,8 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TEST_NOTIFY: ${{ inputs.test_notify }}
-          # jeden beh kontroluje 25 minút, každých 7 minút (GitHub spúšťa beh ~raz za hodinu)
-          LOOP_MIN: "25"
+          # každý beh = 1 kontrola; spúšťa ho cron-job.org každých 7 min (+ GitHub schedule ako záloha)
+          LOOP_MIN: "0"
           INTERVAL_MIN: "7"
           # "1" = iba test (nič nemení), "0" = ostrý režim
           DRY_RUN: ${{ vars.DRY_RUN || '1' }}
