@@ -37,6 +37,8 @@ jobs:
           TEST_NOTIFY: ${{ inputs.test_notify }}
           # každý beh = 1 kontrola; spúšťa ho cron-job.org každých 7 min (+ GitHub schedule ako záloha)
           LOOP_MIN: "0"
+          # ak nie si prihlásený nikde, berú sa len termíny PO tomto dni (nevráti ťa na 14.12.)
+          NEVRACAT_NA: "2026-12-14"
           INTERVAL_MIN: "7"
           # "1" = iba test (nič nemení), "0" = ostrý režim
           DRY_RUN: ${{ vars.DRY_RUN || '1' }}
