@@ -35,6 +35,9 @@ TEST_NOTIFY = os.environ.get("TEST_NOTIFY", "") == "true"
 LOOP_MIN = float(os.environ.get("LOOP_MIN", "0"))        # ako dlho má jeden beh kontrolovať (0 = len raz)
 INTERVAL_MIN = float(os.environ.get("INTERVAL_MIN", "7"))  # rozostup kontrol v rámci behu
 NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()   # voliteľné notifikácie na mobil
+# Ak sa do tohto času (SK čas, napr. 2026-12-14T10:30) neuvoľní neskorší termín, odhlási ťa
+# z aktuálneho termínu (len ak je to termín najviac NEVRACAT_NA) a sleduje ďalej.
+AUTO_ODHLASIT = os.environ.get("AUTO_ODHLASIT", "").strip()
 
 # Hlavička, ktorú posiela webová aplikácia AIS pri získavaní tokenu.
 TOKEN_HEADER = {"1lWgbIBjRKNgrgH": "2llVM1Fl3M"}
@@ -148,6 +151,32 @@ def main():
         kolo += 1
 
 
+def mozno_auto_odhlasit(ais, aktualny, now):
+    """Po čase AUTO_ODHLASIT ťa odhlási z termínu <= NEVRACAT_NA, keď sa nič neskoršie neuvoľnilo."""
+    if not (AUTO_ODHLASIT and aktualny):
+        return
+    if now < datetime.fromisoformat(AUTO_ODHLASIT).replace(tzinfo=TZ):
+        return
+    if aktualny["datumEn"] > NEVRACAT_NA:
+        log(f"Si na {aktualny['datumSk']} (neskôr ako {NEVRACAT_NA}) – automaticky neodhlasujem.")
+        return
+    odhlas_do = ais.detail(aktualny["id"]).get("datumOdhlasDo")
+    if odhlas_do and parse_sk(odhlas_do) <= now:
+        log(f"Z termínu {aktualny['datumSk']} sa už nedá odhlásiť (do {odhlas_do}).")
+        return
+    if DRY_RUN:
+        notify(f"[TEST] Neskorší termín sa neuvoľnil, odhlásil by som ťa z {aktualny['datumSk']}.")
+        return
+    r = ais.odhlasit(aktualny)
+    if r.ok:
+        notify(f"Neskorší termín sa neuvoľnil, tak som ťa odhlásil z {aktualny['datumSk']}. "
+               f"Teraz nie si prihlásený na žiadny termín. Sledujem ďalej termíny po {aktualny['datumSk']} "
+               f"a hneď ako sa niektorý uvoľní, prihlásim ťa.")
+    else:
+        notify(f"POZOR: automatické odhlásenie z {aktualny['datumSk']} zlyhalo ({err_text(r)}). "
+               f"Stále si prihlásený na {aktualny['datumSk']}.")
+
+
 def check_once():
     now = datetime.now(TZ)
     if now.date() > DO:
@@ -181,6 +210,7 @@ def check_once():
                  and parse_sk(t["datumPrihlasDoSk"]) > now]
     if not kandidati:
         log("Žiadny neskorší voľný termín.")
+        mozno_auto_odhlasit(ais, aktualny, now)
         return
 
     # Overíme, či sa ešte dá odhlásiť z aktuálneho.
@@ -200,6 +230,7 @@ def check_once():
             break
         log(f"{t['datumSk']}: podľa detailu plný ({d['pocetPrihlasenych']}/{d['maxPocet']}).")
     if not ciel:
+        mozno_auto_odhlasit(ais, aktualny, now)
         return
 
     id_predmet_zl = (aktualny or ciel).get("idPredmetZl") or ciel["idPredmetZl"]
