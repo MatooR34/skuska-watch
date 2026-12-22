@@ -38,6 +38,9 @@ NTFY_TOPIC = os.environ.get("NTFY_TOPIC", "").strip()   # voliteľné notifikác
 # Ak sa do tohto času (SK čas, napr. 2026-12-14T10:30) neuvoľní neskorší termín, odhlási ťa
 # z aktuálneho termínu (len ak je to termín najviac NEVRACAT_NA) a sleduje ďalej.
 AUTO_ODHLASIT = os.environ.get("AUTO_ODHLASIT", "").strip()
+# SMER=skor -> hľadá SKORŠÍ termín ako aktuálny (z viacerých voľných ten najskorší);
+# inak NESKORŠÍ (z viacerých ten najneskorší). NEVRACAT_NA potom platí opačne.
+SKOR = os.environ.get("SMER", "neskor") == "skor"
 
 # Hlavička, ktorú posiela webová aplikácia AIS pri získavaní tokenu.
 TOKEN_HEADER = {"1lWgbIBjRKNgrgH": "2llVM1Fl3M"}
@@ -203,13 +206,14 @@ def check_once():
     # PO dátume NEVRACAT_NA (predvolene 10.12.) a nikdy nie termín, z ktorého
     # si sa odhlásil – teda ťa nevráti späť.
     od_datumu = aktualny["datumEn"] if aktualny else NEVRACAT_NA
+    lepsi = (lambda d: d < od_datumu) if SKOR else (lambda d: d > od_datumu)
     kandidati = [t for t in terminy
                  if not t["datumPrihlasenia"] and not t["terminNaplneny"] and t["bude"]
-                 and t["datumEn"] > od_datumu
+                 and lepsi(t["datumEn"])
                  and (aktualny or not t.get("odhlasil"))
                  and parse_sk(t["datumPrihlasDoSk"]) > now]
     if not kandidati:
-        log("Žiadny neskorší voľný termín.")
+        log("Žiadny skorší voľný termín." if SKOR else "Žiadny neskorší voľný termín.")
         mozno_auto_odhlasit(ais, aktualny, now)
         return
 
@@ -221,9 +225,9 @@ def check_once():
             log(f"Z termínu {aktualny['datumSk']} sa už nedá odhlásiť (do {odhlas_do}). Končím.")
             return
 
-    # Najneskorší voľný – overíme ešte reálny počet prihlásených.
+    # Najlepší voľný (najskorší / najneskorší) – overíme ešte reálny počet prihlásených.
     ciel = None
-    for t in reversed(kandidati):
+    for t in (kandidati if SKOR else reversed(kandidati)):
         d = ais.detail(t["id"])
         if d["pocetPrihlasenych"] < d["maxPocet"]:
             ciel = t
