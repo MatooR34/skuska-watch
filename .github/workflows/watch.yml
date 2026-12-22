@@ -37,10 +37,12 @@ jobs:
           TEST_NOTIFY: ${{ inputs.test_notify }}
           # každý beh = 1 kontrola; spúšťa ho cron-job.org každých 7 min (+ GitHub schedule ako záloha)
           LOOP_MIN: "0"
-          # ak nie si prihlásený nikde, berú sa len termíny PO tomto dni (nevráti ťa na 15.12.)
-          NEVRACAT_NA: "2026-12-15"
-          # ak sa do 14.12. 10:30 neuvoľní neskorší termín, odhlási ťa z 15.12. a sleduje ďalej
-          AUTO_ODHLASIT: "2026-12-14T10:30"
+          # od 22.12.: hľadá SKORŠÍ termín ako 12.01. (z voľných ten najskorší)
+          SMER: "skor"
+          OD: "2026-12-23"
+          DO: "2027-01-12"
+          # ak nie si prihlásený nikde, berú sa len termíny PRED týmto dňom (nevráti ťa na 12.01.)
+          NEVRACAT_NA: "2027-01-12"
           INTERVAL_MIN: "7"
           # "1" = iba test (nič nemení), "0" = ostrý režim
           DRY_RUN: ${{ vars.DRY_RUN || '1' }}
